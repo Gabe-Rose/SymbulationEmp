@@ -849,6 +849,7 @@ public:
    * being recorded.
    */
   void DoDeath(const emp::WorldPosition pos) {
+    
     if (my_config->PHYLOGENY()) {
       emp::Ptr<taxon_t::host_taxon_t> taxon = host_sys->GetTaxonAt(pos);
       if (my_config->STORE_EXTINCT() && taxon->GetOriginationTime() == GetUpdate() && taxon->GetTotalOffspring() == 0) {
@@ -857,7 +858,31 @@ public:
         taxon.Delete();
       }
     }
-    emp::World<Organism>::DoDeath(pos);
+    //emp::World<Organism>::DoDeath(pos);
+    // Taken from RemoveOrgAt function
+    size_t id       = pos.GetIndex();  // Identify specific index.
+    pop_t & cur_pop = pops[pos.GetPopID()];
+    if (id >= cur_pop.size() || !cur_pop[id]) {
+      return;  // Nothing to remove!
+    }
+    if (pos.IsActive()) {
+      on_death_sig.Trigger(id);  // If active, signal that org is about to die.
+    }
+
+    //cur_pop[id].Delete();   // Delete the organism...
+    SendToGraveyard(cur_pop[id]);
+    cur_pop[id] = nullptr;  // ...and reset the pointer to null
+
+    if (pos.IsActive()) {
+      --num_orgs;  // Track one fewer organisms in the population
+      if (cache_on) {
+        ClearCache(id);  // Delete any cached info about this organism
+      }
+    }
+    for (emp::Ptr<emp::SystematicsBase<Organism>> s : systematics) {
+      s->RemoveOrgAfterRepro(pos);  // Notify systematics about organism removal
+    }
+    
   }
 
 
